@@ -19,29 +19,34 @@ export default async function AdminAuditPage({
 }) {
   await requireSuperAdmin();
   const rawSearchParams = await searchParams;
-  const { from, to, error, createdAt } = getAuditDateFilter(rawSearchParams.from, rawSearchParams.to);
+  const { from, to, error, createdAt } = getAuditDateFilter(
+    rawSearchParams.from,
+    rawSearchParams.to,
+  );
   const where = createdAt ? { createdAt } : undefined;
 
-  const [auditLogs, sessions] = error ? [[], []] : await Promise.all([
-    prisma.auditLog.findMany({
-      where,
-      orderBy: { createdAt: "desc" },
-      take: 100,
-    }),
-    prisma.session.findMany({
-      where,
-      orderBy: { createdAt: "desc" },
-      take: 50,
-      include: {
-        user: {
-          select: {
-            name: true,
-            email: true,
+  const [auditLogs, sessions] = error
+    ? [[], []]
+    : await Promise.all([
+        prisma.auditLog.findMany({
+          where,
+          orderBy: { createdAt: "desc" },
+          take: 100,
+        }),
+        prisma.session.findMany({
+          where,
+          orderBy: { createdAt: "desc" },
+          take: 50,
+          include: {
+            user: {
+              select: {
+                name: true,
+                email: true,
+              },
+            },
           },
-        },
-      },
-    }),
-  ]);
+        }),
+      ]);
 
   const timeline = buildAuditTimeline(auditLogs, sessions);
 

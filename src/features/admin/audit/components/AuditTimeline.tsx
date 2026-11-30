@@ -184,6 +184,8 @@ function getSearchableEventText(event: AuditTimelineEvent) {
     event.action,
     event.actor,
     event.detail,
+    event.workspaceName,
+    event.formTitle,
     event.ipAddress,
     event.userAgent,
     formatDate(event.createdAt),
@@ -208,9 +210,10 @@ export function AuditTimeline({ timeline }: Props) {
     getColumnCanGlobalFilter: (column) => column.id === "search",
     getRowId: (event: AuditTimelineEvent) => `${event.source}-${event.id}`,
   });
-  const visibleHeaders = auditTable
-    .getHeaderGroups()[0]
-    ?.headers.filter((header) => header.id !== "search") ?? [];
+  const visibleHeaders =
+    auditTable
+      .getHeaderGroups()[0]
+      ?.headers.filter((header) => header.id !== "search") ?? [];
   const paginatedRows = auditTable.getPaginatedRowModel().rows;
   const filteredRowCount = auditTable.getFilteredRowModel().rows.length;
   const searchValue = String(auditTable.state.globalFilter ?? "");
@@ -274,44 +277,46 @@ export function AuditTimeline({ timeline }: Props) {
                     {headerGroup.headers
                       .filter((header) => header.id !== "search")
                       .map((header) => (
-                      <th
-                        key={header.id}
-                        scope="col"
-                        className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-[#737373]"
-                      >
-                        {header.isPlaceholder ? null : header.column.getCanSort() ? (() => {
-                          const sortDirection = header.column.getIsSorted();
-                          const SortIcon = getSortIcon(sortDirection);
+                        <th
+                          key={header.id}
+                          scope="col"
+                          className="px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-[#737373]"
+                        >
+                          {header.isPlaceholder ? null : header.column.getCanSort() ? (
+                            (() => {
+                              const sortDirection = header.column.getIsSorted();
+                              const SortIcon = getSortIcon(sortDirection);
 
-                          return (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                auditTable.setPageIndex(0);
-                                header.column.toggleSorting();
-                              }}
-                              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 text-left transition-colors ${
-                                sortDirection
-                                  ? "bg-[#F5F5F5] text-[#171717]"
-                                  : "text-[#737373] hover:bg-[#F5F5F5] hover:text-[#171717]"
-                              }`}
-                              aria-label={`Ordenar por ${String(header.column.columnDef.header)}. ${getSortingLabel(sortDirection)}`}
-                            >
-                              <auditTable.FlexRender header={header} />
-                              <SortIcon
-                                className={`size-3.5 transition-colors ${
-                                  sortDirection
-                                    ? "text-[#171717]"
-                                    : "text-[#737373]/50"
-                                }`}
-                              />
-                            </button>
-                          );
-                        })() : (
-                          <auditTable.FlexRender header={header} />
-                        )}
-                      </th>
-                    ))}
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    auditTable.setPageIndex(0);
+                                    header.column.toggleSorting();
+                                  }}
+                                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 text-left transition-colors ${
+                                    sortDirection
+                                      ? "bg-[#F5F5F5] text-[#171717]"
+                                      : "text-[#737373] hover:bg-[#F5F5F5] hover:text-[#171717]"
+                                  }`}
+                                  aria-label={`Ordenar por ${String(header.column.columnDef.header)}. ${getSortingLabel(sortDirection)}`}
+                                >
+                                  <auditTable.FlexRender header={header} />
+                                  <SortIcon
+                                    className={`size-3.5 transition-colors ${
+                                      sortDirection
+                                        ? "text-[#171717]"
+                                        : "text-[#737373]/50"
+                                    }`}
+                                  />
+                                </button>
+                              );
+                            })()
+                          ) : (
+                            <auditTable.FlexRender header={header} />
+                          )}
+                        </th>
+                      ))}
                   </tr>
                 ))}
               </thead>
@@ -326,63 +331,76 @@ export function AuditTimeline({ timeline }: Props) {
                       No hay eventos que coincidan con la búsqueda.
                     </td>
                   </tr>
-                ) : paginatedRows.map((row) => {
-                  const event = row.original;
-                  const Icon =
-                    event.action === "LOGIN_SESSION_CREATED"
-                      ? LuLogIn
-                      : getActionIcon(event.action, event.metadata);
-                  const style = getActionStyle(event.action, event.metadata);
-                  const winnerCount = getWinnerCount(event);
+                ) : (
+                  paginatedRows.map((row) => {
+                    const event = row.original;
+                    const Icon =
+                      event.action === "LOGIN_SESSION_CREATED"
+                        ? LuLogIn
+                        : getActionIcon(event.action, event.metadata);
+                    const style = getActionStyle(event.action, event.metadata);
+                    const winnerCount = getWinnerCount(event);
 
-                  return (
-                    <tr
-                      key={row.id}
-                      className="border-b border-[#E5E5E5] transition-colors last:border-b-0 hover:bg-[#F5F5F5]"
-                    >
-                      <td className="px-4 py-4 align-middle">
-                        <div className="flex min-w-0 items-center gap-2 text-[#171717]">
-                          <Icon className={`size-4 shrink-0 ${style.icon}`} />
-                          <span
-                            className={`inline-flex max-w-full items-center truncate rounded px-2 py-0.5 text-sm font-medium ${style.badge}`}
-                          >
-                            {event.title}
+                    return (
+                      <tr
+                        key={row.id}
+                        className="border-b border-[#E5E5E5] transition-colors last:border-b-0 hover:bg-[#F5F5F5]"
+                      >
+                        <td className="px-4 py-4 align-middle">
+                          <div className="flex min-w-0 items-center gap-2 text-[#171717]">
+                            <Icon className={`size-4 shrink-0 ${style.icon}`} />
+                            <span
+                              className={`inline-flex max-w-full items-center truncate rounded px-2 py-0.5 text-sm font-medium ${style.badge}`}
+                            >
+                              {event.title}
+                            </span>
+                          </div>
+                        </td>
+
+                        <td className="min-w-0 px-4 py-4 align-middle">
+                          <p className="truncate text-sm font-medium text-[#171717]">
+                            {event.actor}
+                          </p>
+                          {event.userAgent && (
+                            <p className="mt-1 truncate text-sm text-[#737373]">
+                              {event.userAgent}
+                            </p>
+                          )}
+                        </td>
+
+                        <td className="min-w-0 px-4 py-4 align-middle">
+                          {event.action === "WINNER_SELECTED" ? (
+                            <div className="space-y-1">
+                              <p className="truncate text-sm font-medium text-[#171717]">
+                                Concurso: {event.formTitle ?? "Sin nombre registrado"}
+                              </p>
+                              <p className="truncate text-xs text-[#737373]">
+                                Workspace: {event.workspaceName ?? "Sin workspace registrado"}
+                              </p>
+                            </div>
+                          ) : (
+                            <p className="truncate text-sm font-medium text-[#171717]">
+                              {event.detail}
+                            </p>
+                          )}
+                          {winnerCount && (
+                            <p className="mt-1 text-sm text-[#16A34A]">
+                              {winnerCount} ganador(es) seleccionados
+                            </p>
+                          )}
+                        </td>
+                        <td className="px-4 py-4 align-middle text-sm text-[#737373]">
+                          <span className="block truncate">
+                            {event.ipAddress ?? "Sin IP"}
                           </span>
-                        </div>
-                      </td>
-
-                      <td className="min-w-0 px-4 py-4 align-middle">
-                        <p className="truncate text-sm font-medium text-[#171717]">
-                          {event.actor}
-                        </p>
-                        {event.userAgent && (
-                          <p className="mt-1 truncate text-sm text-[#737373]">
-                            {event.userAgent}
-                          </p>
-                        )}
-                      </td>
-
-                      <td className="min-w-0 px-4 py-4 align-middle">
-                        <p className="truncate text-sm font-medium text-[#171717]">
-                          {event.detail}
-                        </p>
-                        {winnerCount && (
-                          <p className="mt-1 text-sm text-[#16A34A]">
-                            {winnerCount} ganador(es) seleccionados
-                          </p>
-                        )}
-                      </td>
-                      <td className="px-4 py-4 align-middle text-sm text-[#737373]">
-                        <span className="block truncate">
-                          {event.ipAddress ?? "Sin IP"}
-                        </span>
-                      </td>
-                      <td className="px-4 py-4 align-middle text-sm text-[#737373]">
-                        {formatDate(event.createdAt)}
-                      </td>
-                    </tr>
-                  );
-                })}
+                        </td>
+                        <td className="px-4 py-4 align-middle text-sm text-[#737373]">
+                          {formatDate(event.createdAt)}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>
