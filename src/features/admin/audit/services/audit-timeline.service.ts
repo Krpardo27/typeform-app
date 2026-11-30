@@ -29,6 +29,8 @@ export type AuditTimelineEvent = {
   title: string;
   actor: string;
   detail: string;
+  workspaceName?: string | null;
+  formTitle?: string | null;
   ipAddress: string | null;
   userAgent: string | null;
   createdAt: Date;
@@ -90,6 +92,8 @@ export function buildAuditTimeline(
         log.workspaceName ??
         log.targetId ??
         "Evento administrativo",
+      workspaceName: log.workspaceName,
+      formTitle: log.formTitle,
       ipAddress: log.ipAddress,
       userAgent: log.userAgent,
       createdAt: log.createdAt,

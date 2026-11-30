@@ -281,6 +281,7 @@ async function persistWinnerSelection(
       workspaceId: workspace.id,
       workspaceName: workspace.name,
       formId,
+      formTitle: typeformForm.title ?? formId,
       metadata: {
         winnerCount: winnerTokens.length,
         winnerTokens: winnerTokens.join(","),
