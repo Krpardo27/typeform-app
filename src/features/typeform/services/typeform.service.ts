@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { normalizeFormTitle } from "@/features/typeform/utils/normalize-form-title";
 import { usesTypeformResponseFixtures } from "./typeform-fixture-mode";
@@ -11,6 +12,7 @@ const TYPEFORM_FIXTURES_RESPONSES_DIR = path.join(
   process.cwd(),
   "src/features/typeform/fixtures/responses",
 );
+const ROCK_AND_POP_EXTRA_QUESTION_REF_PREFIX = "app-rock-pop-extra-question-";
 
 const resolvedWorkspaceIdCache = new Map<
   string,
@@ -279,7 +281,10 @@ type TypeformRequestInit = RequestInit & {
   };
 };
 
-async function typeformRequest<T>(path: string, fetchInit?: TypeformRequestInit) {
+async function typeformRequest<T>(
+  path: string,
+  fetchInit?: TypeformRequestInit,
+) {
   const hasExplicitCacheStrategy =
     typeof fetchInit?.cache !== "undefined" ||
     typeof fetchInit?.next?.revalidate !== "undefined";
@@ -308,9 +313,8 @@ export async function getWorkspaceForms(
   const page = Math.max(1, options?.page ?? 1);
   const pageSize = Math.min(200, Math.max(1, options?.pageSize ?? 12));
 
-  const resolvedWorkspaceTypeformId = await resolveWorkspaceTypeformId(
-    workspaceTypeformId,
-  );
+  const resolvedWorkspaceTypeformId =
+    await resolveWorkspaceTypeformId(workspaceTypeformId);
 
   const searchParams = new URLSearchParams({
     workspace_id: resolvedWorkspaceTypeformId,
@@ -340,7 +344,8 @@ export async function findWorkspaceFormsByTitle(
   workspaceTypeformId: string,
   title: string,
 ): Promise<{ id: string; title: string }[]> {
-  const canonicalWorkspaceId = await resolveWorkspaceTypeformId(workspaceTypeformId);
+  const canonicalWorkspaceId =
+    await resolveWorkspaceTypeformId(workspaceTypeformId);
   const normalizedTitle = normalizeFormTitle(title);
   const matches: { id: string; title: string }[] = [];
   let page = 1;
@@ -357,7 +362,9 @@ export async function findWorkspaceFormsByTitle(
       { method: "GET", cache: "no-store" },
     );
     if (!Number.isInteger(response.page_count) || response.page_count < 0) {
-      throw new Error("Typeform devolvió una paginación de formularios inválida");
+      throw new Error(
+        "Typeform devolvió una paginación de formularios inválida",
+      );
     }
     for (const form of response.items) {
       if (normalizeFormTitle(form.title) === normalizedTitle) {
@@ -377,7 +384,9 @@ export async function getTypeformWorkspaces(options?: { page: number }) {
   });
   if (options) {
     if (!Number.isSafeInteger(options.page) || options.page < 1) {
-      throw new RangeError("La página de workspaces debe ser un entero positivo.");
+      throw new RangeError(
+        "La página de workspaces debe ser un entero positivo.",
+      );
     }
     searchParams.set("page", String(options.page));
   }
@@ -391,13 +400,19 @@ export async function getTypeformWorkspaces(options?: { page: number }) {
 export async function getAllTypeformWorkspaces(): Promise<TypeformWorkspace[]> {
   function validatePage(response: TypeformWorkspacesResponse) {
     if (
-      !response || !Array.isArray(response.items) ||
-      !Number.isSafeInteger(response.total_items) || response.total_items < 0 ||
-      !Number.isSafeInteger(response.page_count) || response.page_count < 0 ||
+      !response ||
+      !Array.isArray(response.items) ||
+      !Number.isSafeInteger(response.total_items) ||
+      response.total_items < 0 ||
+      !Number.isSafeInteger(response.page_count) ||
+      response.page_count < 0 ||
       response.page_count > Math.max(1, response.total_items) ||
-      (response.total_items > 0 && (response.page_count === 0 || response.items.length === 0))
+      (response.total_items > 0 &&
+        (response.page_count === 0 || response.items.length === 0))
     ) {
-      throw new Error("Typeform devolvió un catálogo de workspaces inválido o incompleto.");
+      throw new Error(
+        "Typeform devolvió un catálogo de workspaces inválido o incompleto.",
+      );
     }
   }
 
@@ -408,21 +423,37 @@ export async function getAllTypeformWorkspaces(): Promise<TypeformWorkspace[]> {
 
   // Secuencial: no lanzar una ráfaga de peticiones por cada página o workspace.
   for (let page = 1; page <= Math.max(1, firstPage.page_count); page++) {
-    const response = page === 1 ? firstPage : await getTypeformWorkspaces({ page });
+    const response =
+      page === 1 ? firstPage : await getTypeformWorkspaces({ page });
     validatePage(response);
-    if (response.total_items !== firstPage.total_items || response.page_count !== firstPage.page_count) {
-      throw new Error("El catálogo de workspaces cambió durante la consulta. Vuelve a intentarlo.");
+    if (
+      response.total_items !== firstPage.total_items ||
+      response.page_count !== firstPage.page_count
+    ) {
+      throw new Error(
+        "El catálogo de workspaces cambió durante la consulta. Vuelve a intentarlo.",
+      );
     }
     for (const workspace of response.items) {
-      if (!workspace || typeof workspace.id !== "string" || !workspace.id.trim() || workspace.id !== workspace.id.trim() || ids.has(workspace.id)) {
-        throw new Error("Typeform devolvió IDs de workspace inválidos o repetidos.");
+      if (
+        !workspace ||
+        typeof workspace.id !== "string" ||
+        !workspace.id.trim() ||
+        workspace.id !== workspace.id.trim() ||
+        ids.has(workspace.id)
+      ) {
+        throw new Error(
+          "Typeform devolvió IDs de workspace inválidos o repetidos.",
+        );
       }
       ids.add(workspace.id);
       workspaces.push(workspace);
     }
   }
   if (workspaces.length !== firstPage.total_items) {
-    throw new Error("No se pudo cargar el catálogo completo de workspaces de Typeform.");
+    throw new Error(
+      "No se pudo cargar el catálogo completo de workspaces de Typeform.",
+    );
   }
   return workspaces;
 }
@@ -457,7 +488,8 @@ export async function getTypeformFormResponses(
   const pageSize = options?.pageSize ?? 50;
   const after = options?.after;
   const before = options?.before;
-  const includedResponseIds = options?.includedResponseIds?.filter(Boolean) ?? [];
+  const includedResponseIds =
+    options?.includedResponseIds?.filter(Boolean) ?? [];
 
   const searchParams = new URLSearchParams({
     page_size: String(pageSize),
@@ -492,18 +524,26 @@ async function getFixtureTypeformFormResponses(
 ): Promise<TypeformResponsesResponse> {
   const page = Math.max(1, options?.page ?? 1);
   const pageSize = Math.max(1, options?.pageSize ?? 50);
-  const includedResponseIds = options?.includedResponseIds?.filter(Boolean) ?? [];
-  const fixturePath = path.join(TYPEFORM_FIXTURES_RESPONSES_DIR, `${formId}.json`);
+  const includedResponseIds =
+    options?.includedResponseIds?.filter(Boolean) ?? [];
+  const fixturePath = path.join(
+    TYPEFORM_FIXTURES_RESPONSES_DIR,
+    `${formId}.json`,
+  );
 
   let fixture: TypeformResponsesFixture;
 
   try {
-    fixture = JSON.parse(await readFile(fixturePath, "utf8")) as TypeformResponsesFixture;
+    fixture = JSON.parse(
+      await readFile(fixturePath, "utf8"),
+    ) as TypeformResponsesFixture;
   } catch (error) {
     const nodeError = error as NodeJS.ErrnoException;
 
     if (nodeError.code === "ENOENT") {
-      throw new Error("No se encontró el archivo de respuestas de prueba para este formulario.");
+      throw new Error(
+        "No se encontró el archivo de respuestas de prueba para este formulario.",
+      );
     }
 
     throw error;
@@ -512,7 +552,9 @@ async function getFixtureTypeformFormResponses(
   const fixtureItems = Array.isArray(fixture) ? fixture : fixture?.items;
 
   if (!Array.isArray(fixtureItems)) {
-    throw new Error("El archivo de respuestas de prueba tiene un formato inválido.");
+    throw new Error(
+      "El archivo de respuestas de prueba tiene un formato inválido.",
+    );
   }
 
   let items: TypeformResponseItem[] = fixtureItems;
@@ -520,7 +562,8 @@ async function getFixtureTypeformFormResponses(
   if (includedResponseIds.length > 0) {
     const included = new Set(includedResponseIds);
     items = items.filter(
-      (item) => included.has(item.token) || included.has(item.response_id ?? ""),
+      (item) =>
+        included.has(item.token) || included.has(item.response_id ?? ""),
     );
   }
 
@@ -602,7 +645,8 @@ export async function createTypeformWorkspace(name: string) {
   }
 
   const data = (await response.json()) as Partial<TypeformWorkspace>;
-  const workspaceId = data.id ?? data.self?.href?.split("/").filter(Boolean).at(-1);
+  const workspaceId =
+    data.id ?? data.self?.href?.split("/").filter(Boolean).at(-1);
 
   if (!workspaceId) {
     throw new Error("Typeform no devolvio el ID del workspace creado");
@@ -613,7 +657,8 @@ export async function createTypeformWorkspace(name: string) {
     id: workspaceId,
     name: data.name ?? name,
     self: {
-      href: data.self?.href ?? `${TYPEFORM_API_BASE_URL}/workspaces/${workspaceId}`,
+      href:
+        data.self?.href ?? `${TYPEFORM_API_BASE_URL}/workspaces/${workspaceId}`,
     },
   } as TypeformWorkspace;
 }
@@ -637,7 +682,9 @@ export async function createTypeformForm(payload: TypeformCreateFormPayload) {
   }
 
   const location = response.headers.get("Location");
-  const data = (await response.json().catch(() => null)) as TypeformCreatedForm | null;
+  const data = (await response
+    .json()
+    .catch(() => null)) as TypeformCreatedForm | null;
 
   if (data?.id) {
     return data;
@@ -671,10 +718,37 @@ function removeIds(value: unknown): unknown {
   );
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isAppManagedExtraQuestion(field: unknown) {
+  return (
+    isRecord(field) &&
+    typeof field.ref === "string" &&
+    field.ref.startsWith(ROCK_AND_POP_EXTRA_QUESTION_REF_PREFIX)
+  );
+}
+
+function isSameLongTextQuestion(field: unknown, title: string) {
+  return (
+    isRecord(field) &&
+    field.type === "long_text" &&
+    typeof field.title === "string" &&
+    normalizeFormTitle(field.title) === normalizeFormTitle(title)
+  );
+}
+
+function getQuestionRef(field: unknown) {
+  return isRecord(field) && typeof field.ref === "string" ? field.ref : null;
+}
+
 export function buildDuplicateFormPayload(
   form: TypeformFormDetail,
   workspaceTypeformId: string,
   title: string,
+  extraQuestionTitle?: string,
+  previousExtraQuestionRefs: readonly string[] = [],
 ) {
   const cloneableKeys = [
     "type",
@@ -701,6 +775,41 @@ export function buildDuplicateFormPayload(
     }
   }
 
+  if (extraQuestionTitle) {
+    const existingFields = payload.fields ?? [];
+    const previousQuestionRefs = new Set(previousExtraQuestionRefs);
+    const previousExtraQuestion = [...existingFields].reverse().find(
+      (field) => {
+        const ref = getQuestionRef(field);
+
+        return (
+          isAppManagedExtraQuestion(field) ||
+          isSameLongTextQuestion(field, extraQuestionTitle) ||
+          (ref !== null && previousQuestionRefs.has(ref))
+        );
+      },
+    );
+    const extraQuestionRef =
+      getQuestionRef(previousExtraQuestion) ??
+      `${ROCK_AND_POP_EXTRA_QUESTION_REF_PREFIX}${randomUUID()}`;
+
+    payload.fields = [
+      ...existingFields.filter(
+        (field) =>
+          !isAppManagedExtraQuestion(field) &&
+          !isSameLongTextQuestion(field, extraQuestionTitle) &&
+          !previousQuestionRefs.has(getQuestionRef(field) ?? ""),
+      ),
+      {
+        ref: extraQuestionRef,
+        title: extraQuestionTitle,
+        properties: {},
+        validations: { required: true },
+        type: "long_text",
+      },
+    ];
+  }
+
   return payload;
 }
 
@@ -708,14 +817,17 @@ export async function duplicateTypeformForm({
   formId,
   workspaceTypeformId,
   title,
+  extraQuestionTitle,
+  previousExtraQuestionRefs,
 }: {
   formId: string;
   workspaceTypeformId: string;
   title: string;
+  extraQuestionTitle?: string;
+  previousExtraQuestionRefs?: readonly string[];
 }) {
-  const resolvedWorkspaceTypeformId = await resolveWorkspaceTypeformId(
-    workspaceTypeformId,
-  );
+  const resolvedWorkspaceTypeformId =
+    await resolveWorkspaceTypeformId(workspaceTypeformId);
 
   const baseForm = await getTypeformForm(formId);
 
@@ -727,6 +839,8 @@ export async function duplicateTypeformForm({
     baseForm,
     resolvedWorkspaceTypeformId,
     title,
+    extraQuestionTitle,
+    previousExtraQuestionRefs,
   );
   const createdForm = await createTypeformForm(payload);
 
@@ -741,21 +855,23 @@ export async function createDefaultTypeformFormForWorkspace({
   baseFormId,
   workspaceTypeformId,
   title,
+  extraQuestionTitle,
 }: {
   baseForm?: TypeformFormDetail;
   baseFormId: string;
   workspaceTypeformId: string;
   title?: string;
+  extraQuestionTitle?: string;
 }) {
-  const resolvedWorkspaceTypeformId = await resolveWorkspaceTypeformId(
-    workspaceTypeformId,
-  );
+  const resolvedWorkspaceTypeformId =
+    await resolveWorkspaceTypeformId(workspaceTypeformId);
 
   const resolvedBaseForm = baseForm ?? (await getTypeformForm(baseFormId));
   const payload = buildDuplicateFormPayload(
     resolvedBaseForm,
     resolvedWorkspaceTypeformId,
     title ?? resolvedBaseForm.title,
+    extraQuestionTitle,
   );
   const createdForm = await createTypeformForm(payload);
 
@@ -802,25 +918,51 @@ function getTypeformResponseParticipantNumber(response: TypeformResponseItem) {
 
 // Solo refs semánticas conocidas: un token arbitrario nunca es una etiqueta.
 const readableFieldRefs: Record<string, string> = {
-  nombre: "Nombre", nombres: "Nombres", nombre_completo: "Nombre completo",
-  first_name: "Nombre", given_name: "Nombre", full_name: "Nombre completo",
-  apellido: "Apellido", apellidos: "Apellidos", last_name: "Apellido",
-  primer_apellido: "Primer apellido", segundo_apellido: "Segundo apellido",
-  rut: "RUT:", email: "Correo electrónico", correo: "Correo electrónico",
-  correo_electronico: "Correo electrónico", phone_number: "Teléfono", telefono: "Teléfono",
-  region: "Región", state: "Región", comuna: "Comuna", city: "Ciudad",
-  address_line_1: "Dirección", address_line_2: "Detalle de dirección",
-  country: "País", zip_code: "Código postal",
+  nombre: "Nombre",
+  nombres: "Nombres",
+  nombre_completo: "Nombre completo",
+  first_name: "Nombre",
+  given_name: "Nombre",
+  full_name: "Nombre completo",
+  apellido: "Apellido",
+  apellidos: "Apellidos",
+  last_name: "Apellido",
+  primer_apellido: "Primer apellido",
+  segundo_apellido: "Segundo apellido",
+  rut: "RUT:",
+  email: "Correo electrónico",
+  correo: "Correo electrónico",
+  correo_electronico: "Correo electrónico",
+  phone_number: "Teléfono",
+  telefono: "Teléfono",
+  region: "Región",
+  state: "Región",
+  comuna: "Comuna",
+  city: "Ciudad",
+  address_line_1: "Dirección",
+  address_line_2: "Detalle de dirección",
+  country: "País",
+  zip_code: "Código postal",
 };
 
 function readableFieldTitle(value?: string) {
   const label = value?.trim().replace(/\s+/g, " ");
-  if (!label || label.length > 300 || /[<>_{}@=\\]/.test(label)) return undefined;
-  if (/https?:|\b(?:field|ref|id|question|answer)[-_:]|[a-f\d]{12,}|\S-\S/i.test(label) ||
-      /[a-záéíóúñ][A-ZÁÉÍÓÚÑ]/.test(label)) return undefined;
+  if (!label || label.length > 300 || /[<>_{}@=\\]/.test(label))
+    return undefined;
+  if (
+    /https?:|\b(?:field|ref|id|question|answer)[-_:]|[a-f\d]{12,}|\S-\S/i.test(
+      label,
+    ) ||
+    /[a-záéíóúñ][A-ZÁÉÍÓÚÑ]/.test(label)
+  )
+    return undefined;
   // Una sola palabra minúscula desconocida puede ser un identificador opaco.
-  if (!/\s/.test(label) && !/^[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+[:?]?$/.test(label) &&
-      !readableFieldRefs[label.toLocaleLowerCase("es").replace(/:$/, "")]) return undefined;
+  if (
+    !/\s/.test(label) &&
+    !/^[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+[:?]?$/.test(label) &&
+    !readableFieldRefs[label.toLocaleLowerCase("es").replace(/:$/, "")]
+  )
+    return undefined;
   return label;
 }
 
@@ -831,17 +973,28 @@ export function getTypeformAnswerFieldLabel(
   answer: { fieldLabel?: string; question?: string },
   index = 0,
 ) {
-  return readableFieldTitle(answer.fieldLabel) ?? readableFieldTitle(answer.question) ?? `Respuesta ${index + 1}`;
+  return (
+    readableFieldTitle(answer.fieldLabel) ??
+    readableFieldTitle(answer.question) ??
+    `Respuesta ${index + 1}`
+  );
 }
 
-function flattenResponseAnswers(answers: TypeformAnswer[], fieldsById: Map<string, TypeformField>, fieldsByRef: Map<string, TypeformField>) {
+function flattenResponseAnswers(
+  answers: TypeformAnswer[],
+  fieldsById: Map<string, TypeformField>,
+  fieldsByRef: Map<string, TypeformField>,
+) {
   const flattened: TypeformAnswer[] = [];
   // El extractor de perfiles ya pasa padres, hijos y valores sintéticos alineados.
   // Conservar ese contrato 1:1, sin expandirlos por segunda vez.
   const topLevel = new Set(answers);
-  const alreadyFlattened = answers.some((answer) =>
-    (Array.isArray(answer.answers) && answer.answers.some((child) => topLevel.has(child))) ||
-    ((answer.contact_info || answer.address) && answers.some((item) => !item.field && item.type === "text")),
+  const alreadyFlattened = answers.some(
+    (answer) =>
+      (Array.isArray(answer.answers) &&
+        answer.answers.some((child) => topLevel.has(child))) ||
+      ((answer.contact_info || answer.address) &&
+        answers.some((item) => !item.field && item.type === "text")),
   );
   if (alreadyFlattened) return answers;
   function visit(items: TypeformAnswer[]) {
@@ -850,15 +1003,26 @@ function flattenResponseAnswers(answers: TypeformAnswer[], fieldsById: Map<strin
         visit(answer.answers);
         continue;
       }
-      const field = (answer.field?.id ? fieldsById.get(answer.field.id) : undefined) ??
+      const field =
+        (answer.field?.id ? fieldsById.get(answer.field.id) : undefined) ??
         (answer.field?.ref ? fieldsByRef.get(answer.field.ref) : undefined);
       const compound = answer.contact_info ?? answer.address;
-      if (compound && typeof compound === "object" && !Array.isArray(compound)) {
+      if (
+        compound &&
+        typeof compound === "object" &&
+        !Array.isArray(compound)
+      ) {
         const children = field?.properties?.fields ?? field?.fields ?? [];
         for (const [key, value] of Object.entries(compound)) {
           if (typeof value !== "string" || !value.trim()) continue;
-          const child = children.find((item) => item.ref === key || item.id === key);
-          flattened.push({ type: "text", text: value, field: { id: child?.id, ref: child?.ref ?? key, type: child?.type } });
+          const child = children.find(
+            (item) => item.ref === key || item.id === key,
+          );
+          flattened.push({
+            type: "text",
+            text: value,
+            field: { id: child?.id, ref: child?.ref ?? key, type: child?.type },
+          });
         }
         continue;
       }
@@ -893,7 +1057,12 @@ export function mapMaskedTypeformResponses(
   return responses.map<MaskedTypeformResponse>((response) => {
     if (!unmaskTokens?.has(response.token)) {
       // No enviar fragmentos, texto libre, hidden ni fechas al navegador.
-      return { token: response.token, visibility: "anonymous", answers: [], hidden: [] };
+      return {
+        token: response.token,
+        visibility: "anonymous",
+        answers: [],
+        hidden: [],
+      };
     }
     return {
       token: response.token,
@@ -901,15 +1070,28 @@ export function mapMaskedTypeformResponses(
       submittedAt: response.submitted_at,
       landedAt: response.landed_at,
       participantNumber: getTypeformResponseParticipantNumber(response),
-      answers: flattenResponseAnswers(response.answers ?? [], fieldsById, fieldsByRef).map((answer, index) => {
+      answers: flattenResponseAnswers(
+        response.answers ?? [],
+        fieldsById,
+        fieldsByRef,
+      ).map((answer, index) => {
         const field =
           (answer.field?.id ? fieldsById.get(answer.field.id) : undefined) ??
           (answer.field?.ref ? fieldsByRef.get(answer.field.ref) : undefined);
-        const fieldLabel = readableFieldTitle(field?.title) ??
-          readableFieldRefs[(field?.ref ?? answer.field?.ref ?? "").trim().toLocaleLowerCase("es").replace(/[ -]+/g, "_")] ??
+        const fieldLabel =
+          readableFieldTitle(field?.title) ??
+          readableFieldRefs[
+            (field?.ref ?? answer.field?.ref ?? "")
+              .trim()
+              .toLocaleLowerCase("es")
+              .replace(/[ -]+/g, "_")
+          ] ??
           `Respuesta ${index + 1}`;
         return {
-          id: answer.field?.id ?? answer.field?.ref ?? `${response.token}-${index}`,
+          id:
+            answer.field?.id ??
+            answer.field?.ref ??
+            `${response.token}-${index}`,
           question: fieldLabel,
           fieldLabel,
           fieldType: field?.type ?? answer.field?.type,

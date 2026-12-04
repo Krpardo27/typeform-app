@@ -4,7 +4,16 @@ import type { ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { RecentWhitelist } from "../components/RecentWhitelist";
+import { getWorkspaceRadioLogo } from "../../../../../config/radio-logos";
 import { radioWorkspaceTemplates } from "../../../../../config/radio-workspaces";
+
+const radiosWithLogos = radioWorkspaceTemplates.filter((radio) =>
+  getWorkspaceRadioLogo({
+    name: radio.name,
+    typeformId: radio.typeformId,
+    templateFormTypeformId: radio.templateFormTypeformId,
+  }),
+);
 
 type Props = ComponentProps<typeof RecentWhitelist>;
 type Assignment = Props["users"][number]["workspaces"][number];
@@ -65,28 +74,37 @@ describe("RecentWhitelist (SSR con TanStack real)", () => {
     expect(html).not.toContain('aria-label="Primera página"');
   });
 
-  it.each([1, 3])("cuenta %i registros cargados, no el catálogo de usuarios ni un total supuesto", (count) => {
-    const props = makeProps(count);
-    props.users = Array.from({ length: 17 }, (_, index) => ({
-      id: `user-${index}`,
-      email: `member-${index}@example.com`,
-      workspaces: [],
-    }));
-    const html = render(props);
+  it.each([1, 3])(
+    "cuenta %i registros cargados, no el catálogo de usuarios ni un total supuesto",
+    (count) => {
+      const props = makeProps(count);
+      props.users = Array.from({ length: 17 }, (_, index) => ({
+        id: `user-${index}`,
+        email: `member-${index}@example.com`,
+        workspaces: [],
+      }));
+      const html = render(props);
 
-    expect(html).toContain(count === 1 ? "1 registro cargado" : "3 registros cargados");
-    expect(html).not.toContain("17 registros");
-    expect(html).not.toContain("17 filas");
-    expect(html).not.toMatch(/\btotal\b/i);
-    expect(bodyRows(html)).toHaveLength(count);
-  });
+      expect(html).toContain(
+        count === 1 ? "1 registro cargado" : "3 registros cargados",
+      );
+      expect(html).not.toContain("17 registros");
+      expect(html).not.toContain("17 filas");
+      expect(html).not.toMatch(/\btotal\b/i);
+      expect(bodyRows(html)).toHaveLength(count);
+    },
+  );
 
   it("empareja emails ignorando mayúsculas y espacios en ambos lados", () => {
     const props = makeProps(1);
     props.allowedUsers[0].email = "  MEMBER@example.COM  ";
     props.users = [
       { id: "other", email: "other@example.com", workspaces: [assignment(99)] },
-      { id: "matching", email: " member@EXAMPLE.com ", workspaces: [assignment(1)] },
+      {
+        id: "matching",
+        email: " member@EXAMPLE.com ",
+        workspaces: [assignment(1)],
+      },
     ];
     const html = render(props);
 
@@ -98,14 +116,24 @@ describe("RecentWhitelist (SSR con TanStack real)", () => {
 
   it("muestra nombres y roles Lector, Editor y el fallback para roles desconocidos", () => {
     const props = makeProps(1);
-    props.users = [{
-      id: "user-0",
-      email: props.allowedUsers[0].email,
-      workspaces: [assignment(1), assignment(2, "EDITOR"), assignment(3, "UNKNOWN")],
-    }];
+    props.users = [
+      {
+        id: "user-0",
+        email: props.allowedUsers[0].email,
+        workspaces: [
+          assignment(1),
+          assignment(2, "EDITOR"),
+          assignment(3, "UNKNOWN"),
+        ],
+      },
+    ];
     const html = render(props);
 
-    for (const [name, role] of [["Radio 1", "Lector"], ["Radio 2", "Editor"], ["Radio 3", "Rol no informado"]]) {
+    for (const [name, role] of [
+      ["Radio 1", "Lector"],
+      ["Radio 2", "Editor"],
+      ["Radio 3", "Rol no informado"],
+    ]) {
       expect(html).toContain(`title="${name} · ${role}"`);
       expect(html).toContain(`<span class="sr-only"> · ${role}</span>`);
     }
@@ -115,7 +143,9 @@ describe("RecentWhitelist (SSR con TanStack real)", () => {
 
   it("distingue usuarios no registrados y registrados sin workspaces sin inventar accesos", () => {
     const props = makeProps(2);
-    props.users = [{ id: "user-1", email: props.allowedUsers[1].email, workspaces: [] }];
+    props.users = [
+      { id: "user-1", email: props.allowedUsers[1].email, workspaces: [] },
+    ];
     const rows = bodyRows(render(props));
 
     expect(rows).toHaveLength(2);
@@ -124,18 +154,28 @@ describe("RecentWhitelist (SSR con TanStack real)", () => {
 
   it("incluye caption, descripción asociada y ambos encabezados con aria-sort none", () => {
     const html = render(makeProps());
-    const headers = [...html.matchAll(/<th\b[^>]*>[\s\S]*?<\/th>/g)].map(([tag]) => tag);
-    const descriptionId = html.match(/<table\b[^>]*aria-describedby="([^"]+)"/)?.[1];
+    const headers = [...html.matchAll(/<th\b[^>]*>[\s\S]*?<\/th>/g)].map(
+      ([tag]) => tag,
+    );
+    const descriptionId = html.match(
+      /<table\b[^>]*aria-describedby="([^"]+)"/,
+    )?.[1];
 
-    expect(html).toContain('<caption class="sr-only">Miembros autorizados y workspaces asignados</caption>');
-    expect(html).toContain('role="region" aria-label="Tabla de miembros autorizados" tabindex="0"');
+    expect(html).toContain(
+      '<caption class="sr-only">Miembros autorizados y workspaces asignados</caption>',
+    );
+    expect(html).toContain(
+      'role="region" aria-label="Tabla de miembros autorizados" tabindex="0"',
+    );
     expect(descriptionId).toBeTruthy();
     expect(html).toContain(`id="${descriptionId}"`);
     expect(headers).toHaveLength(2);
     headers.forEach((header, index) => {
       expect(header).toContain('scope="col"');
       expect(header).toContain('aria-sort="none"');
-      expect(header).toContain(`aria-label="Ordenar por ${index === 0 ? "Miembro" : "Workspaces"}. Sin orden"`);
+      expect(header).toContain(
+        `aria-label="Ordenar por ${index === 0 ? "Miembro" : "Workspaces"}. Sin orden"`,
+      );
     });
   });
 
@@ -156,9 +196,15 @@ describe("RecentWhitelist (SSR con TanStack real)", () => {
     }
 
     const expected = new Intl.DateTimeFormat("es-CL", {
-      dateStyle: "medium", timeStyle: "short", timeZone: "UTC",
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone: "UTC",
     }).format(props.allowedUsers[0].createdAt);
-    expect(times).toEqual(Array(3).fill(`<time dateTime="2026-11-02T00:30:00.000Z">${expected} UTC</time>`));
+    expect(times).toEqual(
+      Array(3).fill(
+        `<time dateTime="2026-11-02T00:30:00.000Z">${expected} UTC</time>`,
+      ),
+    );
   });
 
   it("con 3 filas mantiene pageSize 10 seleccionado, página 1 de 1 y navegación deshabilitada", () => {
@@ -169,9 +215,16 @@ describe("RecentWhitelist (SSR con TanStack real)", () => {
     expect(html).toContain("3 filas");
     expect(html).toContain("Página 1 de 1");
     expect(select).toContain('aria-label="Filas por página de la tabla"');
-    expect(select).toMatch(/<option\b(?=[^>]*value="10")(?=[^>]*selected="")[^>]*>10 filas<\/option>/);
+    expect(select).toMatch(
+      /<option\b(?=[^>]*value="10")(?=[^>]*selected="")[^>]*>10 filas<\/option>/,
+    );
     expect(select?.match(/selected=""/g)).toHaveLength(1);
-    for (const label of ["Primera página", "Página anterior", "Página siguiente", "Última página"]) {
+    for (const label of [
+      "Primera página",
+      "Página anterior",
+      "Página siguiente",
+      "Última página",
+    ]) {
       expect(paginationButton(html, label)).toContain('disabled=""');
     }
   });
@@ -182,7 +235,9 @@ describe("RecentWhitelist (SSR con TanStack real)", () => {
     const rows = bodyRows(html);
 
     expect(rows).toHaveLength(10);
-    rows.forEach((row, index) => expect(row).toContain(props.allowedUsers[index].email));
+    rows.forEach((row, index) =>
+      expect(row).toContain(props.allowedUsers[index].email),
+    );
     expect(html).not.toContain(props.allowedUsers[10].email);
     expect(html).toContain("11 registros cargados");
     expect(html).toContain("11 filas");
@@ -195,33 +250,50 @@ describe("RecentWhitelist (SSR con TanStack real)", () => {
     }
   });
 
-  it.each([4, 5, 6])("con %i accesos muestra todos sin desplegables", (count) => {
-    const props = makeProps(1);
-    props.users = [{
-      id: "user-0", email: props.allowedUsers[0].email,
-      workspaces: Array.from({ length: count }, (_, index) => assignment(index + 1)),
-    }];
-    const html = render(props);
-    for (let index = 1; index <= count; index++) {
-      expect(html).toContain(`Radio ${index}</span>`);
-    }
-    expect(html).not.toContain("<details");
-    expect(html).not.toContain("<summary");
-    expect(html).toContain("flex flex-wrap items-center gap-2");
-  });
+  it.each([4, 5, 6])(
+    "con %i accesos muestra todos sin desplegables",
+    (count) => {
+      const props = makeProps(1);
+      props.users = [
+        {
+          id: "user-0",
+          email: props.allowedUsers[0].email,
+          workspaces: Array.from({ length: count }, (_, index) =>
+            assignment(index + 1),
+          ),
+        },
+      ];
+      const html = render(props);
+      for (let index = 1; index <= count; index++) {
+        expect(html).toContain(`Radio ${index}</span>`);
+      }
+      expect(html).not.toContain("<details");
+      expect(html).not.toContain("<summary");
+      expect(html).toContain("flex flex-wrap items-center gap-2");
+    },
+  );
 
-  it("muestra los nueve logos en lugar del nombre visible, manteniendo las dos columnas", () => {
+  it("muestra los logos disponibles en lugar del nombre visible, manteniendo las dos columnas", () => {
     const props = makeProps(1);
-    props.users = [{ id: "user", email: props.allowedUsers[0].email, workspaces: radioWorkspaceTemplates.map((radio, index) => ({
-      workspaceId: `workspace-${index}`, role: "VIEWER", workspace: { ...radio },
-    })) }];
+    props.users = [
+      {
+        id: "user",
+        email: props.allowedUsers[0].email,
+        workspaces: radioWorkspaceTemplates.map((radio, index) => ({
+          workspaceId: `workspace-${index}`,
+          role: "VIEWER",
+          workspace: { ...radio },
+        })),
+      },
+    ];
     const html = render(props);
     const row = bodyRows(html)[0];
-    expect(row.match(/<img\b/g)).toHaveLength(9);
+    expect(row.match(/<img\b/g)).toHaveLength(radiosWithLogos.length);
     expect(row.match(/<td\b/g)).toHaveLength(2);
-    for (const radio of radioWorkspaceTemplates) {
-      expect(row).toContain(`alt="${radio.name}"`);
-      expect(row).not.toContain(`>${radio.name}</span>`);
+    for (const radio of radiosWithLogos) {
+      const escapedName = radio.name.replace("&", "&amp;");
+      expect(row).toContain(`alt="${escapedName}"`);
+      expect(row).not.toContain(`>${escapedName}</span>`);
     }
     expect(row).toContain("object-contain");
     expect(row).not.toContain("<details");
@@ -229,9 +301,24 @@ describe("RecentWhitelist (SSR con TanStack real)", () => {
 
   it("resuelve la radio de un workspace renombrado por su plantilla", () => {
     const props = makeProps(1);
-    props.users = [{ id: "user", email: props.allowedUsers[0].email, workspaces: [{
-      workspaceId: "clon", role: "EDITOR", workspace: { name: "Promociones", typeformId: "nuevo", templateFormTypeformId: radioWorkspaceTemplates[0].templateFormTypeformId },
-    }] }];
+    props.users = [
+      {
+        id: "user",
+        email: props.allowedUsers[0].email,
+        workspaces: [
+          {
+            workspaceId: "clon",
+            role: "EDITOR",
+            workspace: {
+              name: "Promociones",
+              typeformId: "nuevo",
+              templateFormTypeformId:
+                radioWorkspaceTemplates[0].templateFormTypeformId,
+            },
+          },
+        ],
+      },
+    ];
     const html = render(props);
     expect(html).toContain("concierto.png");
     expect(html).toContain('alt="Promociones"');
@@ -241,10 +328,13 @@ describe("RecentWhitelist (SSR con TanStack real)", () => {
   it("renderiza controles reales sin mutar props congeladas profundamente", () => {
     const props = makeProps(11);
     props.allowedUsers.reverse();
-    props.users = [{
-      id: "user-0", email: " MEMBER-0@EXAMPLE.COM ",
-      workspaces: Array.from({ length: 6 }, (_, index) => assignment(index)),
-    }];
+    props.users = [
+      {
+        id: "user-0",
+        email: " MEMBER-0@EXAMPLE.COM ",
+        workspaces: Array.from({ length: 6 }, (_, index) => assignment(index)),
+      },
+    ];
     const original = structuredClone(props);
     deepFreeze(props);
 
@@ -256,7 +346,9 @@ describe("RecentWhitelist (SSR con TanStack real)", () => {
       expect(html).toContain('aria-label="Ordenar por Workspaces. Sin orden"');
       expect(html).toContain('aria-label="Filas por página de la tabla"');
       expect(html).toMatch(/<input\b[^>]*type="number"/);
-      expect(paginationButton(html, "Página siguiente")).not.toContain('disabled=""');
+      expect(paginationButton(html, "Página siguiente")).not.toContain(
+        'disabled=""',
+      );
       expect(bodyRows(html)[0]).toContain(original.allowedUsers[0].email);
       expect(props).toEqual(original);
     }

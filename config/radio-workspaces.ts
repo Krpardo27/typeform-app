@@ -1,3 +1,10 @@
+export const rockAndPopWorkspaceTemplate = {
+  typeformId: "414850",
+  templateFormTypeformId: "AKtuIDDK",
+  name: "ROCK & POP",
+  accountId: "local",
+} as const;
+
 export const radioWorkspaceTemplates = [
   {
     typeformId: "1530584",
@@ -11,7 +18,7 @@ export const radioWorkspaceTemplates = [
     name: "LOS40",
     accountId: "local",
   },
-  
+
   {
     typeformId: "371901",
     templateFormTypeformId: "r1aIO4Xh",
@@ -54,7 +61,35 @@ export const radioWorkspaceTemplates = [
     name: "IMAGINA",
     accountId: "local",
   },
+  rockAndPopWorkspaceTemplate,
 ] as const;
+
+export function supportsAdditionalLongTextQuestion(workspace: {
+  typeformId?: string | null;
+  templateFormTypeformId?: string | null;
+}) {
+  return (
+    workspace.typeformId?.trim() === rockAndPopWorkspaceTemplate.typeformId ||
+    workspace.templateFormTypeformId?.trim() ===
+      rockAndPopWorkspaceTemplate.templateFormTypeformId
+  );
+}
+
+export function getWorkspaceTemplateFormTypeformId(workspace: {
+  typeformId?: string | null;
+  templateFormTypeformId?: string | null;
+}) {
+  const typeformId = workspace.typeformId?.trim();
+  const radioTemplateId = radioWorkspaceTemplates.find(
+    (radio) => radio.typeformId === typeformId,
+  )?.templateFormTypeformId;
+
+  if (radioTemplateId) {
+    return radioTemplateId;
+  }
+
+  return workspace.templateFormTypeformId?.trim() || null;
+}
 
 export const radioWorkspaces = radioWorkspaceTemplates.map((workspace) => ({
   typeformId: workspace.typeformId,

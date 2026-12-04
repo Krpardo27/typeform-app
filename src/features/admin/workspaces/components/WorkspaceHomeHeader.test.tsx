@@ -9,7 +9,7 @@ describe("WorkspaceHomeHeader", () => {
       workspaceName={radio.name}
       workspaceRole="EDITOR"
     />);
-    expect(html).toContain(`>${radio.name}</h1>`);
+    expect(html).toContain(`>${radio.name.replace("&", "&amp;")}</h1>`);
     expect(html).not.toContain("<img");
     expect(html).toContain("Editor</dd>");
   });

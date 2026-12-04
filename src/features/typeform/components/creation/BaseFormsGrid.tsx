@@ -8,9 +8,14 @@ type BaseForm = {
 type Props = {
   workspaceId: string;
   forms: BaseForm[];
+  allowExtraQuestion?: boolean;
 };
 
-export function BaseFormsGrid({ workspaceId, forms }: Props) {
+export function BaseFormsGrid({
+  workspaceId,
+  forms,
+  allowExtraQuestion = false,
+}: Props) {
   if (forms.length === 0) {
     return (
       <section aria-label="Formularios base disponibles" className="mt-8 rounded-md border border-[#FF5C35]/30 bg-white p-5">
@@ -44,6 +49,7 @@ export function BaseFormsGrid({ workspaceId, forms }: Props) {
                 formId={form.id}
                 formTitle={form.title.trim() || "Formulario sin título"}
                 label="Usar como base"
+                allowExtraQuestion={allowExtraQuestion}
               />
             </div>
           </div>

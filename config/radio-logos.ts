@@ -2,7 +2,7 @@ import { radioWorkspaceTemplates } from "./radio-workspaces";
 
 type RadioName = (typeof radioWorkspaceTemplates)[number]["name"];
 
-const radioLogoPaths: Record<RadioName, string> = {
+const radioLogoPaths: Partial<Record<RadioName, string>> = {
   ADN: "/logo-radios/adn.png",
   CONCIERTO: "/logo-radios/concierto.png",
   CORAZÓN: "/logo-radios/corazon.png",
@@ -12,6 +12,7 @@ const radioLogoPaths: Record<RadioName, string> = {
   LOS40: "/logo-radios/los40.png",
   PUDAHUEL: "/logo-radios/pudahuel.png",
   ACTIVA: "/logo-radios/radioactiva.png",
+  "ROCK & POP": "/logo-radios/rockpop.png",
 };
 
 function normalizeRadioName(name: string) {
@@ -28,5 +29,7 @@ export function getWorkspaceRadioLogo(workspace: {
     ?? radioWorkspaceTemplates.find((radio) => radio.templateFormTypeformId === workspace.templateFormTypeformId?.trim())
     ?? radioWorkspaceTemplates.find((radio) => normalizeRadioName(radio.name) === normalizeRadioName(workspace.name));
 
-  return radio ? { name: radio.name, src: radioLogoPaths[radio.name] } : null;
+  const src = radio ? radioLogoPaths[radio.name] : undefined;
+
+  return radio && src ? { name: radio.name, src } : null;
 }
