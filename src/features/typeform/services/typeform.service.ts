@@ -808,6 +808,13 @@ export function buildDuplicateFormPayload(
         type: "long_text",
       },
     ];
+  } else if (payload.fields) {
+    const previousQuestionRefs = new Set(previousExtraQuestionRefs);
+    payload.fields = payload.fields.filter(
+      (field) =>
+        !isAppManagedExtraQuestion(field) &&
+        !previousQuestionRefs.has(getQuestionRef(field) ?? ""),
+    );
   }
 
   return payload;
@@ -819,19 +826,24 @@ export async function duplicateTypeformForm({
   title,
   extraQuestionTitle,
   previousExtraQuestionRefs,
+  baseForm: providedBaseForm,
 }: {
   formId: string;
   workspaceTypeformId: string;
   title: string;
   extraQuestionTitle?: string;
   previousExtraQuestionRefs?: readonly string[];
+  baseForm?: TypeformFormDetail;
 }) {
   const resolvedWorkspaceTypeformId =
     await resolveWorkspaceTypeformId(workspaceTypeformId);
 
-  const baseForm = await getTypeformForm(formId);
+  const baseForm = providedBaseForm ?? (await getTypeformForm(formId));
 
-  if (!formBelongsToWorkspace(baseForm, resolvedWorkspaceTypeformId)) {
+  if (
+    baseForm.id !== formId ||
+    !formBelongsToWorkspace(baseForm, resolvedWorkspaceTypeformId)
+  ) {
     return null;
   }
 
