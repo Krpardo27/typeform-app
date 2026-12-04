@@ -3,6 +3,7 @@
 import { notFound, redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { getWorkspaceAccessContext } from "@/features/admin/workspaces/services/workspace-access";
+import { supportsAdditionalLongTextQuestion } from "../../../../config/radio-workspaces";
 import {
   duplicateTypeformForm,
   findWorkspaceFormsByTitle,
@@ -14,8 +15,112 @@ import type { DuplicateFormResult } from "@/features/typeform/types/duplicate-fo
 import { prisma } from "@/lib/prisma";
 import { createAuditLog } from "@/features/admin/audit/services/audit-log.service";
 import { getWorkspaceFormsListPath } from "@/features/typeform/utils/form-redirect";
+import { parseExtraLongTextQuestionTitle } from "@/features/typeform/utils/extra-long-text-question";
 
 type Workspace = { id: string; typeformId: string };
+
+const MAX_EXTRA_QUESTION_LINEAGE_DEPTH = 10;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function getFormFieldRef(field: unknown) {
+  return isRecord(field) && typeof field.ref === "string" ? field.ref : null;
+}
+
+function isLegacyAppExtraQuestion(field: unknown) {
+  if (
+    !isRecord(field) ||
+    field.type !== "long_text" ||
+    typeof field.ref !== "string"
+  ) {
+    return false;
+  }
+
+  const validations = field.validations;
+  const properties = field.properties;
+
+  return (
+    UUID_PATTERN.test(field.ref) &&
+    isRecord(validations) &&
+    validations.required === true &&
+    isRecord(properties) &&
+    Object.keys(properties).length === 0
+  );
+}
+
+function getSourceFormId(metadata: unknown) {
+  if (!isRecord(metadata) || typeof metadata.sourceFormId !== "string") {
+    return null;
+  }
+
+  return metadata.sourceFormId.trim() || null;
+}
+
+// Older copies used UUID refs, so inspect audited clone ancestry to find app-added questions.
+async function getPreviousAppExtraQuestionRefs(
+  workspaceId: string,
+  formId: string,
+) {
+  const refs = new Set<string>();
+  const seenFormIds = new Set([formId]);
+  let currentFormId = formId;
+  let currentForm: Awaited<ReturnType<typeof getTypeformForm>> | undefined;
+
+  for (let depth = 0; depth < MAX_EXTRA_QUESTION_LINEAGE_DEPTH; depth++) {
+    const cloneAudit = await prisma.auditLog.findFirst({
+      where: {
+        action: "FORM_CLONED",
+        formId: currentFormId,
+        workspaceId,
+      },
+      orderBy: { createdAt: "desc" },
+      select: { metadata: true },
+    });
+
+    if (!cloneAudit) {
+      break;
+    }
+
+    const sourceFormId = getSourceFormId(cloneAudit.metadata);
+
+    if (!sourceFormId || seenFormIds.has(sourceFormId)) {
+      break;
+    }
+
+    seenFormIds.add(sourceFormId);
+    const childForm = currentForm ?? (await getTypeformForm(currentFormId));
+    const parentForm = await getTypeformForm(sourceFormId);
+
+    if (!Array.isArray(childForm.fields) || !Array.isArray(parentForm.fields)) {
+      throw new Error(
+        "Typeform no devolvió los campos necesarios para verificar la copia.",
+      );
+    }
+
+    const parentRefs = new Set(
+      parentForm.fields
+        .map(getFormFieldRef)
+        .filter((ref): ref is string => ref !== null),
+    );
+
+    for (const field of childForm.fields) {
+      const ref = getFormFieldRef(field);
+
+      if (ref && !parentRefs.has(ref) && isLegacyAppExtraQuestion(field)) {
+        refs.add(ref);
+      }
+    }
+
+    currentFormId = sourceFormId;
+    currentForm = parentForm;
+  }
+
+  return [...refs];
+}
 
 function revalidateForms(workspace: Workspace) {
   for (const path of [
@@ -69,6 +174,19 @@ export async function duplicateFormAction(
     };
   }
 
+  const extraQuestion = parseExtraLongTextQuestionTitle(
+    formData,
+    supportsAdditionalLongTextQuestion(workspace),
+  );
+
+  if (!extraQuestion.ok) {
+    return {
+      status: "failed",
+      message: extraQuestion.message,
+      retrySafe: true,
+    };
+  }
+
   // Explicit confirmation permits legitimate repeated titles. The duplicate
   // service still checks source membership before creating the remote copy.
   if (formData.get("_allowSameTitle") !== "1") {
@@ -93,6 +211,24 @@ export async function duplicateFormAction(
     }
   }
 
+  let previousExtraQuestionRefs: string[] = [];
+
+  if (extraQuestion.title) {
+    try {
+      previousExtraQuestionRefs = await getPreviousAppExtraQuestionRefs(
+        workspace.id,
+        sourceFormId,
+      );
+    } catch {
+      return {
+        status: "failed",
+        message:
+          "No pudimos revisar las preguntas extra del formulario base. No se creó una copia; vuelve a intentarlo.",
+        retrySafe: true,
+      };
+    }
+  }
+
   // Create API documents no maximum length for the form's title:
   // https://www.typeform.com/developers/create/reference/create-form/
   let duplicated: Awaited<ReturnType<typeof duplicateTypeformForm>>;
@@ -101,6 +237,12 @@ export async function duplicateFormAction(
       formId: sourceFormId,
       workspaceTypeformId: workspace.typeformId,
       title,
+      ...(extraQuestion.title
+        ? { extraQuestionTitle: extraQuestion.title }
+        : {}),
+      ...(previousExtraQuestionRefs.length > 0
+        ? { previousExtraQuestionRefs }
+        : {}),
     });
   } catch {
     // Without an ID we cannot know whether the provider accepted the POST.
@@ -185,7 +327,8 @@ export async function recoverDuplicatedFormAction(
   if (!sourceFormId || !createdFormId || sourceFormId === createdFormId) {
     return {
       status: "failed",
-      message: "Se requieren dos identificadores de formulario distintos y no vacíos.",
+      message:
+        "Se requieren dos identificadores de formulario distintos y no vacíos.",
       retrySafe: true,
     };
   }

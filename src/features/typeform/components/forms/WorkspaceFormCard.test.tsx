@@ -18,10 +18,12 @@ vi.mock("./WorkspaceFormDuplicateButton", () => ({
     workspaceId,
     formId,
     formTitle,
-  }: { workspaceId: string; formId: string; formTitle: string }) => (
+    allowExtraQuestion,
+  }: { workspaceId: string; formId: string; formTitle: string; allowExtraQuestion?: boolean }) => (
     <button
       type="button"
       data-duplicate-button="true"
+      data-allow-extra-question={allowExtraQuestion}
       data-workspace-id={workspaceId}
       data-form-id={formId}
       data-form-title={formTitle}
@@ -185,12 +187,25 @@ describe("WorkspaceFormCard (SSR)", () => {
 
   it("solo muestra duplicación cuando canCreateForms lo permite", () => {
     expect(renderCard()).toContain('data-duplicate-button="true"');
+    expect(renderCard()).toContain('data-allow-extra-question="false"');
     const html = renderCard({ canCreateForms: false });
 
     expect(html).not.toContain("data-duplicate-button");
     expect(html).not.toContain("Duplicar formulario");
     expect(html).toContain("Ver respuestas");
     expect(html).toContain("Copiar ID");
+  });
+
+  it("habilita la pregunta extra cuando el workspace o la plantilla son de Rock & Pop", () => {
+    expect(renderCard({ workspaceTypeformId: "414850" })).toContain(
+      'data-allow-extra-question="true"',
+    );
+    expect(
+      renderCard({
+        workspaceTypeformId: "workspace-nuevo",
+        templateFormTypeformId: "AKtuIDDK",
+      }),
+    ).toContain('data-allow-extra-question="true"');
   });
 
   it.each([true, false])("el grid conserva duplicación en cada tarjeta según canCreateForms=%s", (canCreateForms) => {

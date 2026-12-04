@@ -6,9 +6,13 @@ import { LuFilePlus2 } from "react-icons/lu";
 
 type Props = {
   action: (formData: FormData) => void | Promise<void>;
+  allowExtraQuestion?: boolean;
 };
 
-export function CreateDefaultFormButton({ action }: Props) {
+export function CreateDefaultFormButton({
+  action,
+  allowExtraQuestion = false,
+}: Props) {
   const formRef = useRef<HTMLFormElement>(null);
   const submitConfirmedRef = useRef(false);
 
@@ -43,6 +47,21 @@ export function CreateDefaultFormButton({ action }: Props) {
 
   return (
     <form ref={formRef} action={action} onSubmit={handleSubmit} className="mt-5">
+      {allowExtraQuestion && (
+        <label className="mb-4 block space-y-2">
+          <span className="block text-sm font-medium text-[#171717]">
+            Pregunta extra (opcional)
+          </span>
+          <textarea
+            name="extraQuestionTitle"
+            rows={3}
+            className="min-h-24 w-full rounded-md border border-[#FF5C35]/35 bg-white px-3 py-3 text-base text-[#171717] outline-none focus:border-[#FF5C35] focus:outline-2 focus:outline-offset-2 focus:outline-[#FF5C35]"
+          />
+          <span className="block text-sm leading-5 text-[#595954]">
+            Se agregará como una pregunta obligatoria de texto largo.
+          </span>
+        </label>
+      )}
       <button
         type="submit"
         className="inline-flex items-center justify-center cursor-pointer gap-2 rounded-lg bg-[#FF5C35] px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90"

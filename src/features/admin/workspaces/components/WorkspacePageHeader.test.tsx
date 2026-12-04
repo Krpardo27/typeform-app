@@ -30,6 +30,17 @@ describe("WorkspacePageHeader", () => {
     expect(html).not.toContain("<img");
     expect(html).toContain("Administración");
   });
+
+  it("reserva el espacio de identidad con un icono cuando la radio no tiene logo", () => {
+    const html = renderToStaticMarkup(<WorkspacePageHeader
+      title="Workspace sin logo"
+      radio={{ name: "Radio nueva", typeformId: "workspace-desconocido" }}
+    />);
+
+    expect(html).not.toContain("<img");
+    expect(html).toContain("size-25 shrink-0 items-center justify-center");
+    expect(html).toContain('aria-hidden="true"');
+  });
 });
 
 describe("WorkspaceRadioLogo", () => {

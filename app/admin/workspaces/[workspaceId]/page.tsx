@@ -3,7 +3,10 @@ import type { Metadata } from "next";
 import { LuFileText } from "react-icons/lu";
 import { WorkspacePageHeader } from "@/features/admin/workspaces/components/WorkspacePageHeader";
 import { AdminWorkspaceFormCard } from "@/features/admin/workspaces/components/AdminWorkspaceFormCard";
-import { getAdminWorkspace, getAdminWorkspaceDetail } from "@/features/admin/workspaces/services/admin-workspace-detail.service";
+import {
+  getAdminWorkspace,
+  getAdminWorkspaceDetail,
+} from "@/features/admin/workspaces/services/admin-workspace-detail.service";
 import { WORKSPACE_FORMS_PAGE_SIZE } from "@/features/admin/workspaces/utils/workspace-view";
 import { isTypeformNotFoundError } from "@/features/typeform/services/typeform.service";
 import Pagination from "@/shared/components/Pagination";
@@ -31,32 +34,46 @@ export default async function WorkspaceDetailPage({
   const { workspaceId } = await params;
   const { page } = await searchParams;
 
-  const detail = await getAdminWorkspaceDetail(workspaceId, page).catch((error: unknown) => {
-    if (isTypeformNotFoundError(error)) notFound();
-    throw error;
-  });
+  const detail = await getAdminWorkspaceDetail(workspaceId, page).catch(
+    (error: unknown) => {
+      if (isTypeformNotFoundError(error)) notFound();
+      throw error;
+    },
+  );
   if (!detail) notFound();
 
   const { appWorkspace, typeformWorkspace, formsPage, appForms } = detail;
-  const appFormsByTypeformId = new Map(appForms.map((form) => [form.typeformId, form]));
+  const appFormsByTypeformId = new Map(
+    appForms.map((form) => [form.typeformId, form]),
+  );
   const templateId = appWorkspace.templateFormTypeformId?.trim() || null;
-  const template = templateFormOptions.find((option) => option.value === templateId);
+  const template = templateFormOptions.find(
+    (option) => option.value === templateId,
+  );
 
   return (
     <div className="space-y-7">
       <WorkspacePageHeader
         radio={appWorkspace}
-        title={typeformWorkspace.name?.trim() || appWorkspace.name || "Workspace sin nombre"}
+        title={
+          typeformWorkspace.name?.trim() ||
+          appWorkspace.name ||
+          "Workspace sin nombre"
+        }
         description={
           <dl className="flex flex-wrap gap-x-8 gap-y-3 text-sm leading-5">
             <div>
               <dt>ID Typeform</dt>
-              <dd className="mt-1 font-medium text-[#171717] tabular-nums wrap-anywhere">{typeformWorkspace.id}</dd>
+              <dd className="mt-1 font-medium text-[#171717] tabular-nums wrap-anywhere">
+                {typeformWorkspace.id}
+              </dd>
             </div>
             <div className="border-l-2 border-[#FF5C35]/40 pl-3">
               <dt>Plantilla de origen</dt>
               <dd className="mt-1 font-medium text-[#171717] wrap-anywhere">
-                {templateId ? `${template?.label ?? "Formulario de Typeform"} · ${templateId}` : "Sin plantilla registrada"}
+                {templateId
+                  ? `${template?.label ?? "Formulario de Typeform"} · ${templateId}`
+                  : "Sin plantilla registrada"}
               </dd>
             </div>
           </dl>
@@ -67,9 +84,14 @@ export default async function WorkspaceDetailPage({
       <section aria-labelledby="workspace-forms-title" className="space-y-4">
         {formsPage.items.length === 0 ? (
           <div className="rounded-md border border-[#FF5C35]/30 bg-white px-5 py-8">
-            <LuFileText aria-hidden="true" className="mb-3 size-5 text-[#A53318]" />
+            <LuFileText
+              aria-hidden="true"
+              className="mb-3 size-5 text-[#A53318]"
+            />
             <p className="text-base font-medium text-[#171717]">
-              {formsPage.totalItems === 0 ? "Todavía no hay formularios" : "No se recibieron formularios en esta página"}
+              {formsPage.totalItems === 0
+                ? "Todavía no hay formularios"
+                : "No se recibieron formularios en esta página"}
             </p>
             <p className="mt-2 text-sm leading-6 text-[#595954]">
               {formsPage.totalItems === 0

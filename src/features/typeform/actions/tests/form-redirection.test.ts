@@ -127,9 +127,10 @@ describe("form action redirection", () => {
       createdForm: CREATED_FORM,
     });
 
-    await createDefaultFormForWorkspaceAction(WORKSPACE.id).catch(
-      expectRedirectToFormsList,
-    );
+    await createDefaultFormForWorkspaceAction(
+      WORKSPACE.id,
+      new FormData(),
+    ).catch(expectRedirectToFormsList);
 
     expect(mocks.redirect).toHaveBeenCalledWith(
       `/workspaces/${WORKSPACE.id}/forms`,
@@ -137,5 +138,50 @@ describe("form action redirection", () => {
     expect(mocks.redirect).not.toHaveBeenCalledWith(
       expect.stringContaining(`/forms/${CREATED_FORM.id}`),
     );
+  });
+
+  it("uses the Rock & Pop template and adds its optional extra question", async () => {
+    mocks.getWorkspaceAccessContext.mockResolvedValueOnce({
+      user: USER,
+      workspace: {
+        ...WORKSPACE,
+        typeformId: "414850",
+        templateFormTypeformId: "stale-template-id",
+      },
+      canCreateForms: true,
+    });
+    mocks.createDefaultTypeformFormForWorkspace.mockResolvedValue({
+      baseForm: {
+        id: "base-form-id",
+        title: "Formulario base original",
+      },
+      createdForm: CREATED_FORM,
+    });
+    const formData = new FormData();
+    formData.set("extraQuestionTitle", "¿Cuál es tu canción favorita?");
+
+    await createDefaultFormForWorkspaceAction(WORKSPACE.id, formData).catch(
+      expectRedirectToFormsList,
+    );
+
+    expect(
+      mocks.createDefaultTypeformFormForWorkspace,
+    ).toHaveBeenCalledExactlyOnceWith({
+      baseFormId: "AKtuIDDK",
+      workspaceTypeformId: "414850",
+      title: `Formulario base - ${WORKSPACE.name}`,
+      extraQuestionTitle: "¿Cuál es tu canción favorita?",
+    });
+  });
+
+  it("rejects an extra question for other workspace templates", async () => {
+    const formData = new FormData();
+    formData.set("extraQuestionTitle", "Pregunta no autorizada");
+
+    await expect(
+      createDefaultFormForWorkspaceAction(WORKSPACE.id, formData),
+    ).rejects.toThrow("La pregunta extra solo está disponible para Rock & Pop.");
+
+    expect(mocks.createDefaultTypeformFormForWorkspace).not.toHaveBeenCalled();
   });
 });

@@ -19,7 +19,10 @@ export function WorkspaceFormsHeader({
     <WorkspaceHeader
       eyebrow={
         <>
-          <LuFileText aria-hidden="true" className="size-3.5 shrink-0 text-[#FF5C35]" />
+          <LuFileText
+            aria-hidden="true"
+            className="size-3.5 shrink-0 text-[#FF5C35]"
+          />
           <span className="min-w-0 wrap-anywhere">{workspaceName}</span>
         </>
       }

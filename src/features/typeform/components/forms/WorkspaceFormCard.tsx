@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { LuArrowUpRight, LuCalendarClock } from "react-icons/lu";
+import { supportsAdditionalLongTextQuestion } from "../../../../../config/radio-workspaces";
 import type { TypeformFormSummary } from "@/features/typeform/services/typeform.service";
 import { CopyButton } from "@/shared/components/CopyButton";
 import { getEmbedInfo } from "@/features/typeform/utils/embed-info";
@@ -65,6 +66,10 @@ export function WorkspaceFormCard({
               workspaceId={workspaceId}
               formId={form.id}
               formTitle={title}
+              allowExtraQuestion={supportsAdditionalLongTextQuestion({
+                typeformId: workspaceTypeformId,
+                templateFormTypeformId,
+              })}
             />
           )}
       </div>

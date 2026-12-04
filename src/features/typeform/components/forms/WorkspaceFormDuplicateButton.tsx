@@ -11,6 +11,7 @@ type WorkspaceFormDuplicateButtonProps = {
   formId: string;
   formTitle: string;
   label?: string;
+  allowExtraQuestion?: boolean;
 };
 
 export function WorkspaceFormDuplicateButton({
@@ -18,14 +19,19 @@ export function WorkspaceFormDuplicateButton({
   formId,
   formTitle,
   label,
+  allowExtraQuestion = false,
 }: WorkspaceFormDuplicateButtonProps) {
   const { duplicate, isPending, dialogProps } = useFormDuplication({
     suggestedTitle: getSuggestedDuplicateTitle(formTitle),
     redirectTo: `/workspaces/${encodeURIComponent(workspaceId)}/forms`,
     recoveryKey: `duplicate-recovery:${workspaceId}:${formId}`,
-    create: (title, allowSameTitle) => {
+    allowExtraQuestion,
+    create: (title, allowSameTitle, extraQuestionTitle) => {
       const formData = new FormData();
       formData.set("title", title);
+      if (extraQuestionTitle?.trim()) {
+        formData.set("extraQuestionTitle", extraQuestionTitle.trim());
+      }
       formData.set("_skipRedirect", "1");
       if (allowSameTitle) formData.set("_allowSameTitle", "1");
       return duplicateFormAction(workspaceId, formId, formData);

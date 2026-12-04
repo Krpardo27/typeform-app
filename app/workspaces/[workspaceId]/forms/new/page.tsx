@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { supportsAdditionalLongTextQuestion } from "../../../../../config/radio-workspaces";
 import { getWorkspaceRenderContext } from "@/features/admin/workspaces/services/workspace-access";
 import { createDefaultFormForWorkspaceAction } from "@/features/typeform/actions/create-default-form-for-workspace.action";
 import { BaseFormsGrid } from "@/features/typeform/components/creation/BaseFormsGrid";
@@ -24,6 +25,8 @@ export default async function NewWorkspaceFormPage({
   if (!canCreateForms) {
     notFound();
   }
+
+  const allowExtraQuestion = supportsAdditionalLongTextQuestion(workspace);
 
   const createDefaultForm = createDefaultFormForWorkspaceAction.bind(
     null,
@@ -55,10 +58,17 @@ export default async function NewWorkspaceFormPage({
       />
 
       {forms.items.length === 0 ? (
-        <EmptyBaseFormsState action={createDefaultForm} />
+        <EmptyBaseFormsState
+          action={createDefaultForm}
+          allowExtraQuestion={allowExtraQuestion}
+        />
       ) : (
         <section className="space-y-6">
-          <BaseFormsGrid workspaceId={workspace.id} forms={forms.items} />
+          <BaseFormsGrid
+            workspaceId={workspace.id}
+            forms={forms.items}
+            allowExtraQuestion={allowExtraQuestion}
+          />
           <Pagination
             currentPage={currentPage}
             totalPages={totalPages}

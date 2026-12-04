@@ -3,19 +3,36 @@
 import { notFound, redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { getWorkspaceAccessContext } from "@/features/admin/workspaces/services/workspace-access";
+import {
+  getWorkspaceTemplateFormTypeformId,
+  supportsAdditionalLongTextQuestion,
+} from "../../../../config/radio-workspaces";
 import { createDefaultTypeformFormForWorkspace } from "@/features/typeform/services/typeform.service";
 import { prisma } from "@/lib/prisma";
 import { createAuditLog } from "@/features/admin/audit/services/audit-log.service";
 import { getWorkspaceFormsListPath } from "@/features/typeform/utils/form-redirect";
+import { parseExtraLongTextQuestionTitle } from "@/features/typeform/utils/extra-long-text-question";
 
-export async function createDefaultFormForWorkspaceAction(workspaceId: string) {
+export async function createDefaultFormForWorkspaceAction(
+  workspaceId: string,
+  formData: FormData,
+) {
   const { user, workspace, canCreateForms } = await getWorkspaceAccessContext(workspaceId);
 
   if (!canCreateForms) {
     notFound();
   }
 
-  const baseFormId = workspace.templateFormTypeformId?.trim();
+  const extraQuestion = parseExtraLongTextQuestionTitle(
+    formData,
+    supportsAdditionalLongTextQuestion(workspace),
+  );
+
+  if (!extraQuestion.ok) {
+    throw new Error(extraQuestion.message);
+  }
+
+  const baseFormId = getWorkspaceTemplateFormTypeformId(workspace);
 
   if (!baseFormId) {
     throw new Error(
@@ -27,6 +44,9 @@ export async function createDefaultFormForWorkspaceAction(workspaceId: string) {
     baseFormId,
     workspaceTypeformId: workspace.typeformId,
     title: `Formulario base - ${workspace.name}`,
+    ...(extraQuestion.title
+      ? { extraQuestionTitle: extraQuestion.title }
+      : {}),
   });
 
   await prisma.form.upsert({

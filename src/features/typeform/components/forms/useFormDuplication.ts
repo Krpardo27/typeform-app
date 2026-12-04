@@ -12,7 +12,12 @@ type Options = {
   suggestedTitle: string;
   redirectTo: string;
   recoveryKey: string;
-  create: (title: string, allowSameTitle: boolean) => Promise<DuplicateFormResult>;
+  allowExtraQuestion?: boolean;
+  create: (
+    title: string,
+    allowSameTitle: boolean,
+    extraQuestionTitle?: string,
+  ) => Promise<DuplicateFormResult>;
   recover: (createdFormId: string) => Promise<DuplicateFormResult>;
 };
 
@@ -88,7 +93,11 @@ export function useFormDuplication(options: Options) {
     });
   }
 
-  async function submit(title: string, allowSameTitle: boolean): Promise<DuplicateFormResult> {
+  async function submit(
+    title: string,
+    allowSameTitle: boolean,
+    extraQuestionTitle?: string,
+  ): Promise<DuplicateFormResult> {
     if (saving.current) {
       return { status: "failed", retrySafe: true, message: "Ya hay una solicitud en curso." };
     }
@@ -98,7 +107,7 @@ export function useFormDuplication(options: Options) {
       return await run(async () => {
         const result = recovery.current
           ? await options.recover(recovery.current.createdFormId)
-          : await options.create(title, allowSameTitle);
+          : await options.create(title, allowSameTitle, extraQuestionTitle);
 
         if (result.status === "partial") {
           saveRecovery({ createdFormId: result.createdFormId, title: result.title });
@@ -138,7 +147,12 @@ export function useFormDuplication(options: Options) {
   }
 
   const dialogProps: DuplicateFormDialogProps | null = dialogState
-    ? { ...dialogState, onSubmit: submit, onClose: close }
+    ? {
+        ...dialogState,
+        allowExtraQuestion: options.allowExtraQuestion ?? false,
+        onSubmit: submit,
+        onClose: close,
+      }
     : null;
 
   return { duplicate, dialogProps, isPending: Boolean(dialogState) || isRefreshing || Boolean(grid?.busy) };

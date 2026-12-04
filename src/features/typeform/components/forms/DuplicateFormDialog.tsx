@@ -11,7 +11,12 @@ export type DuplicateFormDialogProps = {
   initialTitle: string;
   initialRecovery: DuplicateFormRecovery | null;
   initialUncertain: boolean;
-  onSubmit: (title: string, allowSameTitle: boolean) => Promise<DuplicateFormResult>;
+  allowExtraQuestion?: boolean;
+  onSubmit: (
+    title: string,
+    allowSameTitle: boolean,
+    extraQuestionTitle?: string,
+  ) => Promise<DuplicateFormResult>;
   onClose: () => void;
 };
 
@@ -24,6 +29,7 @@ export default function DuplicateFormDialog({
   initialTitle,
   initialRecovery,
   initialUncertain,
+  allowExtraQuestion = false,
   onSubmit,
   onClose,
 }: DuplicateFormDialogProps) {
@@ -34,6 +40,7 @@ export default function DuplicateFormDialog({
   const warningRef = useRef<HTMLDivElement>(null);
   const pendingRequest = useRef(false);
   const [title, setTitle] = useState(initialRecovery?.title ?? initialTitle);
+  const [extraQuestionTitle, setExtraQuestionTitle] = useState("");
   const [recovery, setRecovery] = useState(initialRecovery);
   const [uncertain, setUncertain] = useState(initialUncertain);
   const [uncertainAcknowledged, setUncertainAcknowledged] = useState(false);
@@ -96,7 +103,11 @@ export default function DuplicateFormDialog({
     let succeeded = false;
 
     try {
-      const result = await onSubmit(trimmedTitle, allowSameTitle);
+      const result = await onSubmit(
+        trimmedTitle,
+        allowSameTitle,
+        extraQuestionTitle.trim(),
+      );
       switch (result.status) {
         case "success":
           // El padre cierra el diálogo al terminar la navegación. No liberar el envío.
@@ -218,6 +229,26 @@ export default function DuplicateFormDialog({
             </p>
             {fieldError && <p id={`${id}-name-error`} role="alert" className="text-sm leading-5 text-[#9B231B]">{fieldError}</p>}
           </div>
+
+          {allowExtraQuestion && !recovery && (
+            <div className="space-y-2">
+              <label htmlFor={`${id}-extra-question`} className="block text-sm font-medium">
+                Pregunta extra (opcional)
+              </label>
+              <textarea
+                id={`${id}-extra-question`}
+                value={extraQuestionTitle}
+                rows={3}
+                disabled={pending}
+                onChange={(event) => setExtraQuestionTitle(event.target.value)}
+                aria-describedby={`${id}-extra-question-help`}
+                className={controlClassName}
+              />
+              <p id={`${id}-extra-question-help`} className="text-sm leading-5 text-[#595954]">
+                Se agregará como una pregunta obligatoria de texto largo.
+              </p>
+            </div>
+          )}
 
           {recovery ? (
             <div ref={warningRef} tabIndex={-1} role="status" className="border-l-2 border-[#FF5C35]/50 bg-[#FFF1EC] px-3 py-3 text-sm leading-6 outline-none focus-visible:outline-2 focus-visible:outline-[#FF5C35]">
