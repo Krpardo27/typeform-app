@@ -278,6 +278,58 @@ describe("duplicateFormAction", () => {
     });
   });
 
+  it("removes a previous legacy extra question when no optional question is entered", async () => {
+    const previousExtraRef = "f08e497a-174f-4c00-b71f-9c43fb9c5f3a";
+    const originalField = {
+      id: "original-field-id",
+      ref: "original-field-ref",
+      title: "Pregunta original",
+      type: "short_text",
+    };
+    const sourceWithLegacyExtra = {
+      ...SOURCE,
+      fields: [
+        originalField,
+        {
+          id: "legacy-extra-id",
+          ref: previousExtraRef,
+          title: "Pregunta anterior",
+          properties: {},
+          validations: { required: true },
+          type: "long_text",
+        },
+      ],
+    };
+
+    mocks.getWorkspaceAccessContext.mockResolvedValueOnce({
+      user: USER,
+      workspace: { ...WORKSPACE, templateFormTypeformId: "AKtuIDDK" },
+      canCreateForms: true,
+    });
+    mocks.findCloneAudit
+      .mockResolvedValueOnce({ metadata: { sourceFormId: "original-base-id" } })
+      .mockResolvedValueOnce(null);
+    mocks.getTypeformForm.mockImplementation(async (id: string) => {
+      if (id === SOURCE.id) return sourceWithLegacyExtra;
+      if (id === "original-base-id") {
+        return { ...SOURCE, id, fields: [originalField] };
+      }
+      if (id === DESTINATION.id) return DESTINATION;
+      throw new Error("Unknown form");
+    });
+
+    const result = await duplicate();
+
+    expect(result).toMatchObject({ status: "success" });
+    expect(mocks.duplicateTypeformForm).toHaveBeenCalledExactlyOnceWith({
+      formId: SOURCE.id,
+      workspaceTypeformId: WORKSPACE.typeformId,
+      title: "Copia solicitada",
+      baseForm: sourceWithLegacyExtra,
+      previousExtraQuestionRefs: [previousExtraRef],
+    });
+  });
+
   it("rejects an extra question for other workspaces before any remote creation", async () => {
     const result = await duplicate(
       data("Copia solicitada", true, "Pregunta no autorizada"),

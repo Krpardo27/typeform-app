@@ -162,13 +162,41 @@ describe("buildDuplicateFormPayload", () => {
     )).toBe(false);
   });
 
-  it("keeps the original field list unchanged when no extra question is provided", () => {
+  it("removes prior app-managed questions when no optional question is provided", () => {
+    const previousExtraRef = "f08e497a-174f-4c00-b71f-9c43fb9c5f3a";
+    const sourceWithExtraQuestions = {
+      ...baseForm,
+      fields: [
+        ...baseForm.fields,
+        {
+          ref: "app-rock-pop-extra-question-current-ref",
+          title: "Pregunta extra actual",
+          properties: {},
+          validations: { required: true },
+          type: "long_text",
+        },
+        {
+          ref: previousExtraRef,
+          title: "Pregunta extra anterior",
+          properties: {},
+          validations: { required: true },
+          type: "long_text",
+        },
+      ],
+    };
+
     const payload = buildDuplicateFormPayload(
-      baseForm,
+      sourceWithExtraQuestions,
       "target-workspace",
       "Formulario nuevo",
+      undefined,
+      [previousExtraRef],
     );
 
     expect(payload.fields).toHaveLength(1);
+    expect(payload.fields?.[0]).toMatchObject({
+      ref: "base-field-ref",
+      title: "Pregunta original",
+    });
   });
 });

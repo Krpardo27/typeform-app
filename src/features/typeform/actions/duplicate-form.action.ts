@@ -64,11 +64,12 @@ function getSourceFormId(metadata: unknown) {
 async function getPreviousAppExtraQuestionRefs(
   workspaceId: string,
   formId: string,
+  initialForm?: Awaited<ReturnType<typeof getTypeformForm>>,
 ) {
   const refs = new Set<string>();
   const seenFormIds = new Set([formId]);
   let currentFormId = formId;
-  let currentForm: Awaited<ReturnType<typeof getTypeformForm>> | undefined;
+  let currentForm = initialForm;
 
   for (let depth = 0; depth < MAX_EXTRA_QUESTION_LINEAGE_DEPTH; depth++) {
     const cloneAudit = await prisma.auditLog.findFirst({
@@ -212,6 +213,7 @@ export async function duplicateFormAction(
   }
 
   let previousExtraQuestionRefs: string[] = [];
+  let baseForm: Awaited<ReturnType<typeof getTypeformForm>> | undefined;
 
   if (extraQuestion.title) {
     try {
@@ -227,6 +229,49 @@ export async function duplicateFormAction(
         retrySafe: true,
       };
     }
+  } else if (supportsAdditionalLongTextQuestion(workspace)) {
+    let baseFormForDuplication: Awaited<ReturnType<typeof getTypeformForm>>;
+    let canonicalWorkspaceId: string;
+
+    try {
+      [baseFormForDuplication, canonicalWorkspaceId] = await Promise.all([
+        getTypeformForm(sourceFormId),
+        resolveWorkspaceTypeformId(workspace.typeformId),
+      ]);
+    } catch {
+      return {
+        status: "failed",
+        message:
+          "No pudimos verificar el formulario base. No se creó ninguna copia; vuelve a intentarlo.",
+        retrySafe: true,
+      };
+    }
+
+    if (!formBelongsToWorkspace(baseFormForDuplication, canonicalWorkspaceId)) {
+      notFound();
+    }
+
+    baseForm = baseFormForDuplication;
+
+    if (
+      Array.isArray(baseFormForDuplication.fields) &&
+      baseFormForDuplication.fields.some(isLegacyAppExtraQuestion)
+    ) {
+      try {
+        previousExtraQuestionRefs = await getPreviousAppExtraQuestionRefs(
+          workspace.id,
+          sourceFormId,
+          baseFormForDuplication,
+        );
+      } catch {
+        return {
+          status: "failed",
+          message:
+            "No pudimos revisar las preguntas extra del formulario base. No se creó una copia; vuelve a intentarlo.",
+          retrySafe: true,
+        };
+      }
+    }
   }
 
   // Create API documents no maximum length for the form's title:
@@ -240,6 +285,7 @@ export async function duplicateFormAction(
       ...(extraQuestion.title
         ? { extraQuestionTitle: extraQuestion.title }
         : {}),
+      ...(baseForm ? { baseForm } : {}),
       ...(previousExtraQuestionRefs.length > 0
         ? { previousExtraQuestionRefs }
         : {}),
